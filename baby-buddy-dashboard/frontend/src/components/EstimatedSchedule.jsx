@@ -4,7 +4,7 @@ import { Icons } from "./Icons";
 import { colors } from "../utils/colors";
 import { formatTime } from "../utils/formatters";
 import { formatHoursMinutes } from "../utils/overviewInsights";
-import { estimateSchedule } from "../utils/scheduleInsights";
+import { createScheduleTrainer, estimateSchedule } from "../utils/scheduleInsights";
 
 const PREVIEW_COUNT = 5;
 const ROW_LABELS = {
@@ -24,23 +24,25 @@ function scheduleTime(time, now) {
 export default function EstimatedSchedule({ monthlyFeedings, monthlySleep, recentFeedings, recentSleep, sleepTimer, feedingTimer }) {
   const [now, setNow] = useState(Date.now);
   const [expanded, setExpanded] = useState(false);
+  const [trainSchedule] = useState(createScheduleTrainer);
   useEffect(() => {
     const interval = setInterval(() => setNow(Date.now()), 30000);
     return () => clearInterval(interval);
   }, []);
   const { rows, hasPattern, referenceTime } = useMemo(() => {
     const referenceTime = Math.max(now, Date.now());
+    const model = trainSchedule({ monthlyFeedings, monthlySleep, now: referenceTime });
     return {
-      ...estimateSchedule({ monthlyFeedings, monthlySleep, recentFeedings, recentSleep, sleepTimer, feedingTimer, now: referenceTime }),
+      ...estimateSchedule({ monthlyFeedings, monthlySleep, recentFeedings, recentSleep, sleepTimer, feedingTimer, now: referenceTime, model }),
       referenceTime,
     };
-  }, [monthlyFeedings, monthlySleep, recentFeedings, recentSleep, sleepTimer, feedingTimer, now]);
+  }, [monthlyFeedings, monthlySleep, recentFeedings, recentSleep, sleepTimer, feedingTimer, now, trainSchedule]);
   const visibleRows = expanded ? rows : rows.slice(0, PREVIEW_COUNT);
 
   return (
     <SectionCard title="Estimated Schedule" icon={<Icons.Clock />} color={colors.sleep}>
       <p className="schedule-caption">
-        Next 24 hours · past 30 days, weighted toward the last week
+        Next 24 hours · learns from the past 30 days
       </p>
       {visibleRows.length > 0 && (
         <ol className="schedule-list">

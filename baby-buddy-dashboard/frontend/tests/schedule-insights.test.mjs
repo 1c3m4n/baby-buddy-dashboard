@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { estimateSchedule } from "../src/utils/scheduleInsights.js";
+import { createScheduleTrainer, estimateSchedule } from "../src/utils/scheduleInsights.js";
 import { getMockData } from "../src/utils/mockData.js";
 
 process.env.TZ = "Europe/Amsterdam";
@@ -70,6 +70,24 @@ const dst = estimateSchedule({ now: +new Date(2026, 9, 25, 3), monthlyFeedings: 
   { start: new Date(2026, 9, day, 8).toISOString() }
 )) });
 assert.equal(ofType(dst, "feeding")[0].start, +new Date(2026, 9, 25, 8), "DST preserves local schedule times");
+const train = createScheduleTrainer();
+const changingFeeds = Array.from({ length: 28 }, (_, index) => feeding(-index, 9, index < 6 ? 55 : 0));
+const learning = { ...base, monthlyFeedings: changingFeeds };
+const trained = train(learning);
+assert.equal(trained.feeding.recentWeight, 8, "the newest routine performed better in rolling validation");
+assert.equal(trained.nap.recentWeight, 4, "the stable nap routine keeps the default weight on a tie");
+assert.equal(ofType(estimateSchedule({ ...learning, now: +date(1, 8), model: trained }), "feeding")[0].start, +date(1, 9, 55));
+assert.equal(train({ ...learning, now: now + minute, monthlyFeedings: [...changingFeeds].reverse() }), trained,
+  "unchanged polls and forecast ticks reuse the same fit");
+assert.equal(train({ ...learning, monthlyFeedings: [...changingFeeds, feeding(1, 7)] }), trained,
+  "a partial day can anchor the forecast without entering training");
+const corrected = train({ ...learning, monthlyFeedings: [feeding(0, 9), ...changingFeeds.slice(1)] });
+assert.notEqual(corrected, trained, "historical corrections invalidate the model");
+assert.equal(train({ ...learning, now: +date(2, 8), monthlyFeedings: [...changingFeeds, feeding(1, 9, 55)] }).feeding.slots[0].minute, 595,
+  "the fit carries forward when another day of verified logs becomes available");
+assert.equal(train({ now, monthlyFeedings: changingFeeds.slice(0, 3) }).feeding.recentWeight, 4,
+  "sparse history falls back to the existing model");
+
 for (const child of [1, 2]) {
   const result = estimateSchedule(getMockData(child));
   assert.ok(result.hasPattern);

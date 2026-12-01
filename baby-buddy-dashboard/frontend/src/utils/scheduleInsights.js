@@ -1,6 +1,8 @@
 const MINUTE = 60000;
 const DAY_MINUTES = 24 * 60;
 const SLOT_WIDTH = 90;
+const RECENCY_WEIGHTS = [4, 1, 2, 8];
+const MISSED_EVENT_COST = 90;
 
 function dayStart(date, offset = 0) {
   const day = new Date(date);
@@ -24,18 +26,24 @@ function weightedMedian(samples, field) {
   return sorted.find(sample => (remaining -= sample.weight) <= 0)[field];
 }
 
-function learnedSlots(entries, kind, now) {
-  const today = +dayStart(now);
+function historySamples(monthlyFeedings, monthlySleep, now) {
   const oldest = +dayStart(now, -29);
-  const recent = +dayStart(now, -7);
-  let samples = entries.flatMap(entry => {
+  const today = +dayStart(now);
+  return [
+    ...monthlyFeedings.map(entry => ({ ...entry, kind: "feeding" })),
+    ...monthlySleep.map(entry => ({ ...entry, kind: entry.nap ? "nap" : "sleep" })),
+  ].flatMap(entry => {
     const start = timestamp(entry.start);
-    const end = timestamp(entry.end);
-    if (!(start >= oldest && start < today)) return [];
-    if (kind !== "feeding" && !(end > start && end <= now)) return [];
-    const day = +dayStart(start);
-    return [{ day, minute: clockMinute(start), duration: (end - start) / MINUTE, weight: day >= recent ? 4 : 1 }];
-  });
+    const end = entry.kind === "feeding" ? start : timestamp(entry.end);
+    if (!(start >= oldest && start < today && end <= now && end >= start)) return [];
+    if (entry.kind !== "feeding" && end === start) return [];
+    return [{ kind: entry.kind, day: +dayStart(start), minute: clockMinute(start), end, duration: (end - start) / MINUTE }];
+  }).sort((a, b) => a.day - b.day || a.minute - b.minute || a.end - b.end || a.kind.localeCompare(b.kind));
+}
+
+function learnedSlots(history, kind, day, recentWeight) {
+  const recent = +dayStart(day, -7);
+  let samples = history.map(sample => ({ ...sample, weight: sample.day >= recent ? recentWeight : 1 }));
   const days = new Map(samples.map(sample => [sample.day, sample.weight]));
   const minimumWeight = [...days.values()].reduce((sum, weight) => sum + weight, 0) * 0.3;
   const slots = [];
@@ -43,16 +51,20 @@ function learnedSlots(entries, kind, now) {
   // Find recurring clusters on a circular clock. Each day contributes at most one vote per slot.
   while (samples.length >= 3) {
     let best = null;
-    for (const { minute } of samples) {
+    const ordered = [...samples].sort((a, b) => a.minute - b.minute);
+    const circular = ordered.concat(ordered.filter(sample => sample.minute <= SLOT_WIDTH).map(sample => ({
+      ...sample, minute: sample.minute + DAY_MINUTES,
+    })));
+    for (let index = 0; index < ordered.length; index++) {
+      const { minute } = ordered[index];
+      if (minute === ordered[index - 1]?.minute) continue;
       const distinctDays = new Map();
       const center = minute + SLOT_WIDTH / 2;
-      for (const sample of samples) {
-        const offset = (sample.minute - minute + DAY_MINUTES) % DAY_MINUTES;
-        if (offset > SLOT_WIDTH) continue;
+      for (let next = index; next < circular.length && circular[next].minute <= minute + SLOT_WIDTH; next++) {
+        const sample = circular[next];
         const previous = distinctDays.get(sample.day);
-        const unwrapped = minute + offset;
-        if (!previous || Math.abs(unwrapped - center) < Math.abs(previous.minute - center)) {
-          distinctDays.set(sample.day, { ...sample, minute: unwrapped });
+        if (!previous || Math.abs(sample.minute - center) < Math.abs(previous.minute - center)) {
+          distinctDays.set(sample.day, sample);
         }
       }
       const group = [...distinctDays.values()];
@@ -71,6 +83,79 @@ function learnedSlots(entries, kind, now) {
     samples = samples.filter(sample => (sample.minute - best.minute + DAY_MINUTES) % DAY_MINUTES > SLOT_WIDTH);
   }
   return slots;
+}
+
+function dayForecastCost(slots, actual) {
+  // Match events in time order. Charging for both missed and extra events avoids
+  // rewarding a forecast that only predicts the easiest slot or predicts every hour.
+  const byTime = (a, b) => a.minute - b.minute;
+  const predicted = [...slots].sort(byTime);
+  const observed = [...actual].sort(byTime);
+  let costs = Array.from({ length: observed.length + 1 }, (_, index) => index * MISSED_EVENT_COST);
+  predicted.forEach((slot, index) => {
+    const next = [(index + 1) * MISSED_EVENT_COST];
+    observed.forEach((event, position) => {
+      const clockDifference = Math.abs(slot.minute - event.minute);
+      const startError = Math.min(clockDifference, DAY_MINUTES - clockDifference);
+      const durationError = Math.min(MISSED_EVENT_COST, Math.abs(slot.duration - event.duration) / 3);
+      next.push(Math.min(
+        next[position] + MISSED_EVENT_COST,
+        costs[position + 1] + MISSED_EVENT_COST,
+        costs[position] + startError + durationError,
+      ));
+    });
+    costs = next;
+  });
+  return costs.at(-1);
+}
+
+function fitKind(samples, kind, today) {
+  const folds = [];
+  for (let offset = -7; offset < 0; offset++) {
+    const day = +dayStart(today, offset);
+    const actual = samples.filter(sample => sample.day === day);
+    const history = samples.filter(sample => sample.day < day && sample.end <= day);
+    if (actual.length && new Set(history.map(sample => sample.day)).size >= 7) {
+      folds.push({ day, actual, history });
+    }
+  }
+  let recentWeight = RECENCY_WEIGHTS[0];
+  let bestCost = Infinity;
+  if (folds.length >= 4) {
+    for (const weight of RECENCY_WEIGHTS) {
+      const cost = folds.reduce((total, { day, actual, history }) => (
+        total + dayForecastCost(learnedSlots(history, kind, day, weight), actual)
+      ), 0);
+      if (cost < bestCost) {
+        recentWeight = weight;
+        bestCost = cost;
+      }
+    }
+  }
+  return { slots: learnedSlots(samples, kind, today, recentWeight), recentWeight };
+}
+
+function fitSchedule(samples, today) {
+  return Object.fromEntries(["feeding", "nap", "sleep"].map(kind => [
+    kind, fitKind(samples.filter(sample => sample.kind === kind), kind, today),
+  ]));
+}
+
+// Keep one in-memory fit per mounted card. Polling frequently returns the same
+// history; a changed sample or a new calendar day invalidates the fit.
+export function createScheduleTrainer() {
+  let key;
+  let model;
+  return ({ monthlyFeedings = [], monthlySleep = [], now = Date.now() } = {}) => {
+    const today = +dayStart(now);
+    const samples = historySamples(monthlyFeedings, monthlySleep, now);
+    const nextKey = JSON.stringify([today, samples]);
+    if (key !== nextKey) {
+      model = fitSchedule(samples, today);
+      key = nextKey;
+    }
+    return model;
+  };
 }
 
 function expandSlots(slots, now) {
@@ -120,12 +205,10 @@ function upcoming(events, matched, actualTime, now, limit, earliest = now) {
 export function estimateSchedule({
   monthlyFeedings = [], monthlySleep = [], recentFeedings = [], recentSleep = [],
   sleepTimer, feedingTimer, now = Date.now(),
+  model = fitSchedule(historySamples(monthlyFeedings, monthlySleep, now), +dayStart(now)),
 } = {}) {
-  const feedSlots = expandSlots(learnedSlots(monthlyFeedings, "feeding", now), now);
-  const sleepSlots = expandSlots([
-    ...learnedSlots(monthlySleep.filter(entry => entry.nap), "nap", now),
-    ...learnedSlots(monthlySleep.filter(entry => !entry.nap), "sleep", now),
-  ], now);
+  const feedSlots = expandSlots(model.feeding.slots, now);
+  const sleepSlots = expandSlots([...model.nap.slots, ...model.sleep.slots], now);
   const lastFeed = latestEntry([...recentFeedings, ...monthlyFeedings], now);
   const lastSleep = latestEntry([...recentSleep, ...monthlySleep], now, true);
   const feedingStart = timestamp(feedingTimer);
