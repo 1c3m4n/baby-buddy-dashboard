@@ -101,6 +101,10 @@ export default function App() {
     );
   }
 
+  const childTimers = timer.activeTimers.filter(t => t.child === data.child?.id);
+  const sleepTimer = childTimers.find(t => t.name.toLowerCase() === "sleep");
+  const feedingTimer = childTimers.find(t => t.name.toLowerCase() === "feeding");
+
   return (
     <UnitContext.Provider value={data.unitSystem}>
     <div className="app">
@@ -240,6 +244,10 @@ export default function App() {
             recentChanges={data.recentChanges}
             sleepEntries={data.sleepEntries}
             weeklySleep={data.weeklySleep}
+            monthlyFeedings={data.monthlyFeedings}
+            monthlySleep={data.monthlySleep}
+            sleepTimer={sleepTimer?.start}
+            feedingTimer={feedingTimer?.start}
             changes={data.changes}
             tummyTimes={data.tummyTimes}
             weeklyTummyTimes={data.weeklyTummyTimes}

@@ -1,0 +1,78 @@
+import assert from "node:assert/strict";
+import { estimateSchedule } from "../src/utils/scheduleInsights.js";
+import { getMockData } from "../src/utils/mockData.js";
+
+process.env.TZ = "Europe/Amsterdam";
+const minute = 60000;
+const date = (day, hour, min = 0) => new Date(2026, 11, day, hour, min);
+const feeding = (day, hour, min) => ({ start: date(day, hour, min).toISOString() });
+const sleep = (day, hour, min, duration, nap) => {
+  const start = date(day, hour, min);
+  return { start: start.toISOString(), end: new Date(+start + duration * minute).toISOString(), nap };
+};
+const now = +date(1, 10);
+const monthlyFeedings = Array.from({ length: 28 }, (_, index) => {
+  const day = -index;
+  const recent = index < 7;
+  return [feeding(day, 8), feeding(day, recent ? 12 : 11), feeding(day, 17)];
+}).flat();
+const monthlySleep = Array.from({ length: 28 }, (_, index) => [
+  sleep(-index, 13, 0, 90, true), sleep(-index, 20, 0, 660, false),
+]).flat();
+const base = { now, monthlyFeedings, monthlySleep };
+const ofType = (result, kind) => result.rows.filter(row => row.kind === kind);
+
+assert.deepEqual(estimateSchedule({ now }), { hasPattern: false, rows: [] });
+assert.equal(estimateSchedule({ now, monthlyFeedings: Array(4).fill(feeding(0, 12)) }).hasPattern, false,
+  "duplicates on one day do not form a daily pattern");
+assert.equal(estimateSchedule({ now, monthlyFeedings: [feeding(-35, 12), feeding(-36, 12), feeding(-37, 12)] }).hasPattern, false);
+assert.equal(estimateSchedule({ now, monthlyFeedings: [feeding(1, 12), feeding(-1, 12), feeding(-2, 12)] }).hasPattern, false,
+  "today and future entries do not train the historical pattern");
+
+const baseline = estimateSchedule(base);
+assert.equal(ofType(baseline, "feeding")[0].start, +date(1, 12), "the past week outweighs an older pattern");
+assert.equal(ofType(baseline, "nap")[0].start, +date(1, 13));
+assert.equal(ofType(baseline, "sleep")[0].end, +date(2, 7));
+assert.ok(ofType(baseline, "awake").some(row => row.start === +date(1, 14, 30) && row.end === +date(1, 20)));
+assert.ok(baseline.rows.every(row => row.start <= now + 24 * 60 * minute));
+assert.deepEqual(estimateSchedule({ ...base, monthlyFeedings: [...monthlyFeedings].reverse(), monthlySleep: [...monthlySleep].reverse() }), baseline);
+
+const adjustedFeeding = estimateSchedule({ ...base, recentFeedings: [feeding(1, 8, 50)] });
+assert.ok(ofType(adjustedFeeding, "feeding")[0].start > +date(1, 12));
+assert.equal(ofType(adjustedFeeding, "feeding").at(-1).start, +date(2, 8), "today's drift tapers back to the routine");
+const earlyFeeding = estimateSchedule({ ...base, now: +date(1, 11, 45), recentFeedings: [feeding(1, 11, 40)] });
+assert.ok(ofType(earlyFeeding, "feeding")[0].start > +date(1, 15), "an early log covers its matching upcoming slot");
+
+const laterWake = sleep(0, 20, 0, 720, false);
+const adjustedSleep = estimateSchedule({ ...base, recentSleep: [laterWake] });
+assert.equal(ofType(adjustedSleep, "awake")[0].start, +date(1, 8));
+assert.ok(ofType(adjustedSleep, "nap")[0].start > +date(1, 13));
+const missedBedtime = estimateSchedule({ ...base, now: +date(1, 21), recentSleep: [sleep(1, 13, 0, 90, true)] });
+assert.ok(!ofType(missedBedtime, "awake").some(row => row.start === +date(1, 14, 30)),
+  "a missing bedtime log does not extend an afternoon wake window overnight");
+const napping = estimateSchedule({ ...base, now: +date(1, 13, 10), sleepTimer: date(1, 12, 45) });
+assert.ok(napping.rows.some(row => row.kind === "nap" && row.active && row.end === +date(1, 14, 15)));
+assert.ok(napping.rows.some(row => row.kind === "awake" && row.start === +date(1, 14, 15)));
+assert.equal(ofType(napping, "nap").filter(row => !row.active).length, 1, "the active nap does not appear twice today");
+const completed = estimateSchedule({ ...base, now: +date(1, 14, 30), sleepTimer: date(1, 13), recentSleep: [sleep(1, 13, 0, 75, true)] });
+assert.ok(!completed.rows.some(row => row.active), "a saved record retires its lingering timer");
+const timerOnly = estimateSchedule({ now, feedingTimer: date(1, 9, 30) });
+assert.ok(timerOnly.rows[0].active);
+assert.equal(timerOnly.hasPattern, false);
+
+const midnight = estimateSchedule({ now: +date(1, 22), monthlySleep: [
+  sleep(0, 23, 45, 600, false), sleep(-1, 0, 10, 600, false), sleep(-3, 0, 5, 600, false),
+] });
+assert.equal(ofType(midnight, "sleep").length, 1);
+assert.equal(ofType(midnight, "sleep")[0].start, +date(2, 0, 5), "a pattern can span midnight");
+
+const dst = estimateSchedule({ now: +new Date(2026, 9, 25, 3), monthlyFeedings: [22, 23, 24].map(day => (
+  { start: new Date(2026, 9, day, 8).toISOString() }
+)) });
+assert.equal(ofType(dst, "feeding")[0].start, +new Date(2026, 9, 25, 8), "DST preserves local schedule times");
+for (const child of [1, 2]) {
+  const result = estimateSchedule(getMockData(child));
+  assert.ok(result.hasPattern);
+  assert.ok(ofType(result, "feeding").length && ofType(result, "nap").length && ofType(result, "sleep").length);
+}
+console.log("estimated schedule checks passed");

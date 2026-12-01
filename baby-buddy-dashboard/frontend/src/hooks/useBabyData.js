@@ -48,8 +48,10 @@ export function useBabyData() {
   const [unitSystem, setUnitSystem] = useState("metric");
   const intervalRef = useRef(null);
   const childIdRef = useRef(null);
+  const requestIdRef = useRef(0);
 
   const fetchData = useCallback(async (childId) => {
+    const requestId = ++requestIdRef.current;
     try {
       const now = new Date();
 
@@ -114,6 +116,7 @@ export function useBabyData() {
         api.getSleep({ child: c, start_min: monthMin, limit: 500, ordering: "-start" }),
       ]);
 
+      if (requestId !== requestIdRef.current) return;
       setFeedings(feedingsRes.results || []);
       setRecentFeedings((recentFeedingsRes.results || []).slice(0, 5));
       setWeeklyFeedings(weeklyFeedingsRes.results || []);
@@ -137,9 +140,9 @@ export function useBabyData() {
       setLastSync(new Date());
       setError(null);
     } catch (err) {
-      setError(err.message);
+      if (requestId === requestIdRef.current) setError(err.message);
     } finally {
-      setLoading(false);
+      if (requestId === requestIdRef.current) setLoading(false);
     }
   }, []);
 
@@ -168,6 +171,8 @@ export function useBabyData() {
       if (!selected || selected.id === child?.id) return;
       childIdRef.current = id;
       setChild(selected);
+      setMonthlyFeedings([]);
+      setMonthlySleep([]);
       setLoading(true);
       fetchData(id);
     },

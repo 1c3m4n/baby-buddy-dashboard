@@ -185,8 +185,8 @@ function emmaWeeklyTummy() {
 }
 
 function emmaMonthlyFeedings() {
-  const entries = [];
-  for (let d = 0; d < 30; d++) {
+  const entries = emmaFeedings();
+  for (let d = 1; d < 30; d++) {
     const base = daysAgo(d);
     const dailyAmount = 420 + Math.floor(Math.random() * 120);
     const count = 4 + Math.floor(Math.random() * 3);
@@ -207,8 +207,8 @@ function emmaMonthlyFeedings() {
 }
 
 function emmaMonthlySleep() {
-  const entries = [];
-  for (let d = 0; d < 30; d++) {
+  const entries = emmaSleep();
+  for (let d = 1; d < 30; d++) {
     const base = daysAgo(d);
     const nightHours = 9 + Math.random() * 2;
     const nightStart = new Date(base); nightStart.setHours(20, Math.floor(Math.random() * 30));
@@ -303,8 +303,8 @@ function liamChanges() {
 }
 
 function liamMonthlyFeedings() {
-  const entries = [];
-  for (let d = 0; d < 30; d++) {
+  const entries = liamFeedings();
+  for (let d = 1; d < 30; d++) {
     const base = daysAgo(d);
     const meals = 3;
     const hours = [7, 12, 18];
@@ -324,8 +324,8 @@ function liamMonthlyFeedings() {
 }
 
 function liamMonthlySleep() {
-  const entries = [];
-  for (let d = 0; d < 30; d++) {
+  const entries = liamSleep();
+  for (let d = 1; d < 30; d++) {
     const base = daysAgo(d);
     const nightStart = new Date(base); nightStart.setHours(19, 30 + Math.floor(Math.random() * 15));
     const nightHours = 10 + Math.random() * 1.5;

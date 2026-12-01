@@ -11,6 +11,23 @@ try {
   const base = {feedings:[],recentFeedings:[],weeklyFeedings:[],pumpings:[],weeklyPumpings:[],medication:[],sleepEntries:[],recentSleep:[],weeklySleep:[],changes:[],recentChanges:[],tummyTimes:[],weeklyTummyTimes:[]};
   const render = props => renderToStaticMarkup(React.createElement(Overview, {...base,...props}));
   const empty = render({});
+  assert.ok(empty.includes('Estimated Schedule'));
+  assert.ok(empty.includes('Waiting for a recurring pattern in the logs.'));
+  const realNow = Date.now;
+  Date.now = () => +new Date(2026, 11, 1, 10);
+  let schedule;
+  try {
+    const monthlyFeedings = [0, -1, -2].map(day => ({ start: new Date(2026, 11, day, 12) }));
+    const monthlySleep = [0, -1, -2].flatMap(day => [
+      { start: new Date(2026, 11, day, 13), end: new Date(2026, 11, day, 14), nap: true },
+      { start: new Date(2026, 11, day, 20), end: new Date(2026, 11, day + 1, 7), nap: false },
+    ]);
+    monthlyFeedings.push(...[0, -1, -2].flatMap(day => [8, 17].map(hour => ({ start: new Date(2026, 11, day, hour) }))));
+    schedule = render({ monthlyFeedings, monthlySleep });
+  } finally { Date.now = realNow; }
+  for (const label of ['Next 24 hours', 'Wake window', 'Nap', 'Sleep', 'Feeding', 'Show full forecast']) {
+    assert.ok(schedule.includes(label), `schedule shows ${label}`);
+  }
   for (const title of ['Feeding Amount Guide','Breast Feeding','Recent Pumpings','Diaper Changes','Daily Pumping Amounts','Tummy Time']) assert.ok(!empty.includes(title), `empty card hidden: ${title}`);
   assert.ok(!empty.includes('Vitamin guidance'));
   assert.ok(!empty.includes('Vitamin K + D required'));

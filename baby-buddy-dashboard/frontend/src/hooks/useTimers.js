@@ -12,6 +12,7 @@ export function useTimers(serverTimers, childId) {
       setActiveTimers(
         serverTimers.map((t) => ({
           id: t.id,
+          child: t.child,
           name: t.name || "timer",
           start: new Date(t.start),
         }))
@@ -47,7 +48,7 @@ export function useTimers(serverTimers, childId) {
       const res = await api.createTimer({ child: childId, name });
       setActiveTimers((prev) => [
         ...prev,
-        { id: res.id, name: res.name || name, start: new Date(res.start) },
+        { id: res.id, child: childId, name: res.name || name, start: new Date(res.start) },
       ]);
     },
     [childId]

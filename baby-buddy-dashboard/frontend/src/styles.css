@@ -486,3 +486,64 @@ body {
 .overview-grid > * {
   min-width: 0;
 }
+
+.schedule-caption {
+  margin: 0 0 8px;
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.schedule-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.schedule-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px 12px;
+  flex-wrap: wrap;
+  padding: 8px 0;
+  font-size: 13px;
+}
+
+.schedule-row + .schedule-row {
+  border-top: 1px solid var(--border);
+}
+
+.schedule-label {
+  font-weight: 600;
+}
+
+.schedule-label small {
+  margin-inline-start: 6px;
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 400;
+}
+
+.schedule-time {
+  margin-inline-start: auto;
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 11px;
+  text-align: end;
+}
+
+.schedule-toggle {
+  min-height: 40px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.schedule-toggle:hover {
+  color: var(--text);
+}
