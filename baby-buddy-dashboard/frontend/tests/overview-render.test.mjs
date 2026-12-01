@@ -12,6 +12,8 @@ try {
   const render = props => renderToStaticMarkup(React.createElement(Overview, {...base,...props}));
   const empty = render({});
   assert.ok(empty.includes('Estimated Schedule'));
+  assert.ok(empty.indexOf('Milk &amp; Vitamins') < empty.indexOf('Estimated Schedule'));
+  assert.ok(empty.includes('overview-schedule'));
   assert.ok(empty.includes('Waiting for a recurring pattern in the logs.'));
   const realNow = Date.now;
   Date.now = () => +new Date(2026, 11, 1, 10);
@@ -25,7 +27,7 @@ try {
     monthlyFeedings.push(...[0, -1, -2].flatMap(day => [8, 17].map(hour => ({ start: new Date(2026, 11, day, hour) }))));
     schedule = render({ monthlyFeedings, monthlySleep });
   } finally { Date.now = realNow; }
-  for (const label of ['Next 24 hours', 'Wake window', 'Nap', 'Sleep', 'Feeding', 'Show full forecast']) {
+  for (const label of ['Next 24 hours', 'Wake window', 'Nap', 'Sleep', 'Feeding', 'Today', 'Tomorrow', 'aria-label="Estimated events"', 'schedule-block']) {
     assert.ok(schedule.includes(label), `schedule shows ${label}`);
   }
   for (const title of ['Feeding Amount Guide','Breast Feeding','Recent Pumpings','Diaper Changes','Daily Pumping Amounts','Tummy Time']) assert.ok(!empty.includes(title), `empty card hidden: ${title}`);

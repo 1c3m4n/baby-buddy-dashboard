@@ -2,28 +2,62 @@ import { useEffect, useMemo, useState } from "react";
 import SectionCard from "./SectionCard";
 import { Icons } from "./Icons";
 import { colors } from "../utils/colors";
-import { formatTime } from "../utils/formatters";
-import { formatHoursMinutes } from "../utils/overviewInsights";
+import { scheduleDays } from "../utils/scheduleCalendar";
 import { createScheduleTrainer, estimateSchedule } from "../utils/scheduleInsights";
 
-const PREVIEW_COUNT = 5;
-const ROW_LABELS = {
-  awake: "Wake window",
-  nap: "Nap",
-  sleep: "Sleep",
-  feeding: "Feeding",
+const ACTIVITIES = {
+  awake: { label: "Wake window", color: colors.pumping },
+  nap: { label: "Nap", color: colors.sleep },
+  sleep: { label: "Sleep", color: colors.sleep },
+  feeding: { label: "Feeding", color: colors.feeding },
 };
+const clock = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+const calendarDate = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" });
+const weekday = new Intl.DateTimeFormat(undefined, { weekday: "short" });
 
-function scheduleTime(time, now) {
-  const date = new Date(Math.round(time / 300000) * 300000);
-  return date.toDateString() === new Date(now).toDateString()
-    ? formatTime(date)
-    : `${date.toLocaleDateString([], { weekday: "short" })} ${formatTime(date)}`;
+function estimatedTime(time) {
+  return clock.format(Math.round(time / 300000) * 300000);
+}
+
+function ScheduleDay({ day }) {
+  if (!day.blocks.length) return <p className="schedule-empty">No upcoming estimates for this day.</p>;
+
+  return (
+    <div className="schedule-day" style={{ height: day.height }}>
+      <div aria-hidden="true">
+        {day.hours.map(({ time, top }) => (
+          <div className="schedule-hour" key={time} style={{ top }}><span>{clock.format(time)}</span></div>
+        ))}
+      </div>
+      {day.nowTop != null && <div className="schedule-now" style={{ top: day.nowTop }}><span>Now</span></div>}
+      <ol className="schedule-events" aria-label="Estimated events">
+        {day.blocks.map(block => {
+          const { kind, start, end, visibleStart, active, top, height, lane, columns } = block;
+          const { label, color } = ACTIVITIES[kind];
+          const hasEnd = end > start;
+          const nextDay = hasEnd && new Date(end).toDateString() !== new Date(visibleStart).toDateString();
+          const time = active && !hasEnd ? `Since ${clock.format(start)}` : estimatedTime(visibleStart);
+          return (
+            <li className="schedule-block" key={`${kind}-${start}`} style={{
+              "--schedule-accent": color, top, height, left: `${lane * 100 / columns}%`, width: `${100 / columns}%`,
+            }}>
+              <div className="schedule-block-content">
+                <div className="schedule-block-title">{label}{active && <span className="schedule-live"> · In progress</span>}</div>
+                <div className="schedule-block-time">
+                  {time}{hasEnd && <>–<wbr />{estimatedTime(end)}{nextDay && " next day"}</>}
+                </div>
+              </div>
+            </li>
+          );
+        })}
+      </ol>
+    </div>
+  );
 }
 
 export default function EstimatedSchedule({ monthlyFeedings, monthlySleep, recentFeedings, recentSleep, sleepTimer, feedingTimer }) {
   const [now, setNow] = useState(Date.now);
-  const [expanded, setExpanded] = useState(false);
+  const [selectedDate, setSelectedDate] = useState(null);
   const [trainSchedule] = useState(createScheduleTrainer);
   useEffect(() => {
     const interval = setInterval(() => setNow(Date.now()), 30000);
@@ -37,41 +71,32 @@ export default function EstimatedSchedule({ monthlyFeedings, monthlySleep, recen
       referenceTime,
     };
   }, [monthlyFeedings, monthlySleep, recentFeedings, recentSleep, sleepTimer, feedingTimer, now, trainSchedule]);
-  const visibleRows = expanded ? rows : rows.slice(0, PREVIEW_COUNT);
+  const days = scheduleDays(rows, referenceTime);
+  const selected = days.find(day => day.dayStart === selectedDate)
+    ?? days.find(day => day.blocks.length)
+    ?? days[0];
 
   return (
     <SectionCard title="Estimated Schedule" icon={<Icons.Clock />} color={colors.sleep}>
       <p className="schedule-caption">
         Next 24 hours · learns from the past 30 days
       </p>
-      {visibleRows.length > 0 && (
-        <ol className="schedule-list">
-          {visibleRows.map(({ kind, start, end, active }) => (
-            <li className="schedule-row" key={`${kind}-${start}`}>
-              <span className="schedule-label" style={{
-                color: kind === "feeding" ? colors.feeding : kind === "awake" ? "var(--text)" : colors.sleep,
-              }}>
-                {active ? `${ROW_LABELS[kind]} in progress` : ROW_LABELS[kind]}
-                {kind === "awake" && <small>{formatHoursMinutes((end - start) / 3600000)}</small>}
-              </span>
-              <span className="schedule-time">
-                {active ? (end ? `Until about ${scheduleTime(end, referenceTime)}` : `Since ${formatTime(start)}`) : (
-                  <>
-                    {scheduleTime(start, referenceTime)}
-                    {end > start && <> – {scheduleTime(end, referenceTime)}</>}
-                  </>
-                )}
-              </span>
-            </li>
-          ))}
-        </ol>
-      )}
-      {!hasPattern && <p className="schedule-caption">Waiting for a recurring pattern in the logs.</p>}
-      {hasPattern && rows.length === 0 && <p className="schedule-caption">No upcoming times to estimate.</p>}
-      {rows.length > PREVIEW_COUNT && (
-        <button type="button" className="schedule-toggle" aria-expanded={expanded} onClick={() => setExpanded(value => !value)}>
-          {expanded ? "Show less" : "Show full forecast"}
-        </button>
+      {rows.length ? (
+        <>
+          {days.length > 1 && (
+            <div className="schedule-dates" role="group" aria-label="Forecast day">
+              {days.map((day, index) => (
+                <button key={day.dayStart} type="button" aria-pressed={selected === day} onClick={() => setSelectedDate(day.dayStart)}>
+                  {index === 0 ? "Today" : index === 1 ? "Tomorrow" : weekday.format(day.dayStart)}
+                  <span>{calendarDate.format(day.dayStart)}</span>
+                </button>
+              ))}
+            </div>
+          )}
+          <ScheduleDay day={selected} />
+        </>
+      ) : (
+        <p className="schedule-empty">{hasPattern ? "No upcoming times to estimate." : "Waiting for a recurring pattern in the logs."}</p>
       )}
     </SectionCard>
   );

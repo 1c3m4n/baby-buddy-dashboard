@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { createScheduleTrainer, estimateSchedule } from "../src/utils/scheduleInsights.js";
+import { scheduleDays } from "../src/utils/scheduleCalendar.js";
 import { getMockData } from "../src/utils/mockData.js";
 
 process.env.TZ = "Europe/Amsterdam";
@@ -93,4 +94,27 @@ for (const child of [1, 2]) {
   assert.ok(result.hasPattern);
   assert.ok(ofType(result, "feeding").length && ofType(result, "nap").length && ofType(result, "sleep").length);
 }
+const calendar = scheduleDays([
+  { kind: "awake", start: +date(1, 9), end: +date(1, 13) },
+  { kind: "feeding", start: +date(1, 11) },
+  { kind: "feeding", start: +date(1, 11, 5) },
+  { kind: "sleep", start: +date(1, 22), end: +date(2, 7) },
+  { kind: "feeding", start: +date(2, 11) },
+], now);
+assert.equal(calendar.length, 2);
+assert.deepEqual(calendar[0].blocks.map(({ lane, columns }) => [lane, columns]), [[0, 3], [1, 3], [2, 3], [0, 1]],
+  "overlapping ranges and markers get separate lanes, and later events recover the whole width");
+assert.equal(calendar[0].blocks.at(-1).displayEnd, +date(2, 0));
+assert.equal(calendar[1].blocks.length, 1, "the next-day calendar observes the 24-hour limit");
+assert.equal(calendar[1].blocks[0].visibleStart, +date(2, 0));
+assert.equal(calendar[1].blocks[0].displayEnd, +date(2, 7));
+assert.equal(calendar[0].nowTop, 70);
+const running = scheduleDays([{ kind: "sleep", start: +date(0, 22), active: true }], now);
+assert.equal(running[0].blocks[0].visibleStart, +date(1, 0));
+assert.equal(running[0].blocks[0].displayEnd, now, "running timers with unknown ends extend to now across midnight");
+assert.equal(running[1].blocks.length, 0);
+const dstStart = +new Date(2026, 9, 25, 0);
+const dstCalendar = scheduleDays([{ kind: "awake", start: dstStart, end: +new Date(2026, 9, 25, 4) }], dstStart);
+assert.equal(dstCalendar[0].blocks[0].height, 5 * 70, "fall-back hours retain their elapsed spacing");
+assert.deepEqual(dstCalendar[0].hours.map(item => new Date(item.time).getHours()), [0, 1, 2, 2, 3, 4]);
 console.log("estimated schedule checks passed");

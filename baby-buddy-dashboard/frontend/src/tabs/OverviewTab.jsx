@@ -169,16 +169,6 @@ export default function OverviewTab({ feedings, recentFeedings = [], weeklyFeedi
       {/* Main Grid */}
       <div className="overview-grid">
         <div className="fade-in fade-in-3">
-          <EstimatedSchedule
-            monthlyFeedings={monthlyFeedings}
-            monthlySleep={monthlySleep}
-            recentFeedings={recentFeedings}
-            recentSleep={recentSleep}
-            sleepTimer={sleepTimer}
-            feedingTimer={feedingTimer}
-          />
-        </div>
-        <div className="fade-in fade-in-3">
           <SectionCard title="Milk & Vitamins" icon={<Icons.Bottle />} color={colors.tummy}>
             <div style={{ display: "grid", gap: 12 }}>
               <div style={{ color: "var(--text-dim)", fontSize: 11, textTransform: "uppercase", letterSpacing: 0.5 }}>
@@ -595,6 +585,16 @@ export default function OverviewTab({ feedings, recentFeedings = [], weeklyFeedi
           </SectionCard>
         </div>
         )}
+        <div className="overview-schedule fade-in fade-in-3">
+          <EstimatedSchedule
+            monthlyFeedings={monthlyFeedings}
+            monthlySleep={monthlySleep}
+            recentFeedings={recentFeedings}
+            recentSleep={recentSleep}
+            sleepTimer={sleepTimer}
+            feedingTimer={feedingTimer}
+          />
+        </div>
       </div>
 
       {/* Day Activities Modal */}
