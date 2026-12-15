@@ -1,3 +1,29 @@
+export const FEEDING_TYPES = [
+  { value: "breast milk", label: "Breast Milk" },
+  { value: "formula", label: "Formula" },
+  { value: "fortified breast milk", label: "Fortified Breast Milk" },
+  { value: "solid food", label: "Solid Food" },
+];
+
+// History is ordered newest first, so each type keeps its latest method and amount.
+export function getCommonFeeding(feedings) {
+  const validTypes = new Set(FEEDING_TYPES.map(({ value }) => value));
+  const counts = new Map();
+  for (const feeding of feedings) {
+    if (!validTypes.has(feeding?.type)) continue;
+    if (!counts.has(feeding.type)) counts.set(feeding.type, { count: 0, latest: feeding });
+    counts.get(feeding.type).count++;
+  }
+  let mostCommon;
+  for (const [type, candidate] of counts) {
+    if (!mostCommon || candidate.count > mostCommon.count ||
+        (candidate.count === mostCommon.count && type === "formula")) {
+      mostCommon = candidate;
+    }
+  }
+  return mostCommon?.latest;
+}
+
 function toNumber(value) {
   const parsed = parseFloat(value);
   return Number.isFinite(parsed) ? parsed : null;

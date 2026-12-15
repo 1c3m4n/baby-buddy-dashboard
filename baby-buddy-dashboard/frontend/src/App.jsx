@@ -5,6 +5,7 @@ import { UnitContext } from "./utils/units";
 import { Icons } from "./components/Icons";
 import { colors } from "./utils/colors";
 import { getAge, formatElapsed } from "./utils/formatters";
+import { getCommonFeeding } from "./utils/feedingInsights";
 import OverviewTab from "./tabs/OverviewTab";
 import GrowthTab from "./tabs/GrowthTab";
 import NotesTab from "./tabs/NotesTab";
@@ -430,7 +431,9 @@ export default function App() {
           childId={data.child?.id}
           timerId={modal.timerId}
           entry={modal.entry}
-          defaultFeeding={modal.timerId ? data.recentFeedings?.[0] : null}
+          defaultFeeding={modal.timerId
+            ? getCommonFeeding(data.weeklyFeedings) ?? getCommonFeeding(data.recentFeedings)
+            : null}
           onDone={handleFormDone}
           onClose={closeModal}
         />

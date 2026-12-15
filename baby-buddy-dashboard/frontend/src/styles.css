@@ -228,6 +228,39 @@ body {
   margin: 0 0 12px;
 }
 
+.feeding-amount-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.feeding-amount-options button {
+  min-height: 44px;
+  padding: 6px 14px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg);
+  color: var(--text);
+  font: 600 13px var(--font);
+  cursor: pointer;
+}
+
+.feeding-amount-options button:hover:not(:disabled),
+.feeding-amount-options button[aria-pressed="true"] {
+  border-color: #F59E0B;
+  color: #F59E0B;
+}
+
+.feeding-amount-options button[aria-pressed="true"] {
+  background: #F59E0B18;
+}
+
+.feeding-amount-options button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
 /* Timer bar */
 .timer-bar {
   display: flex;

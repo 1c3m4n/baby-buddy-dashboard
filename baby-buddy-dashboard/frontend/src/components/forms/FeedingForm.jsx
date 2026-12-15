@@ -3,13 +3,9 @@ import { api } from "../../api";
 import Modal, { FormField, FormSelect, FormInput, FormButton } from "../Modal";
 import { colors } from "../../utils/colors";
 import { useUnits } from "../../utils/units";
+import { FEEDING_TYPES } from "../../utils/feedingInsights";
 
-const TYPES = [
-  { value: "breast milk", label: "Breast Milk" },
-  { value: "formula", label: "Formula" },
-  { value: "fortified breast milk", label: "Fortified Breast Milk" },
-  { value: "solid food", label: "Solid Food" },
-];
+const QUICK_AMOUNTS_ML = [165, 200];
 
 const METHODS = [
   { value: "bottle", label: "Bottle" },
@@ -36,17 +32,14 @@ function toApiDatetime(value) {
 export default function FeedingForm({ childId, timerId, entry, defaultFeeding, onDone, onClose }) {
   const units = useUnits();
   const isEdit = !!entry;
+  const fromTimer = timerId != null && !isEdit;
+  const initial = entry ?? (fromTimer ? defaultFeeding : null);
+  const amountLabel = `Amount (${units.volume})`;
   const now = new Date();
   const fifteenMinsAgo = new Date(now.getTime() - 15 * 60 * 1000);
-  const [type, setType] = useState(entry?.type || defaultFeeding?.type || "breast milk");
-  const [method, setMethod] = useState(entry?.method || defaultFeeding?.method || "bottle");
-  const [amount, setAmount] = useState(
-    entry?.amount != null
-      ? String(entry.amount)
-      : defaultFeeding?.amount != null
-        ? String(defaultFeeding.amount)
-        : ""
-  );
+  const [type, setType] = useState(initial?.type || (fromTimer ? "formula" : "breast milk"));
+  const [method, setMethod] = useState(initial?.method || "bottle");
+  const [amount, setAmount] = useState(initial?.amount == null ? "" : String(initial.amount));
   const [start, setStart] = useState(entry?.start ? toLocalDatetime(new Date(entry.start)) : toLocalDatetime(fifteenMinsAgo));
   const [end, setEnd] = useState(entry?.end ? toLocalDatetime(new Date(entry.end)) : toLocalDatetime(now));
   const [notes, setNotes] = useState(entry?.notes || "");
@@ -92,13 +85,36 @@ export default function FeedingForm({ childId, timerId, entry, defaultFeeding, o
     <Modal title={isEdit ? "Edit Feeding" : "Log Feeding"} onClose={onClose}>
       <form onSubmit={handleSubmit}>
         <FormField label="Type">
-          <FormSelect options={TYPES} value={type} onChange={(e) => setType(e.target.value)} />
+          <FormSelect aria-label="Feeding type" options={FEEDING_TYPES} value={type} onChange={(e) => setType(e.target.value)} />
         </FormField>
         <FormField label="Method">
-          <FormSelect options={METHODS} value={method} onChange={(e) => setMethod(e.target.value)} />
+          <FormSelect aria-label="Feeding method" options={METHODS} value={method} onChange={(e) => setMethod(e.target.value)} />
         </FormField>
-        <FormField label={`Amount (${units.volume})`}>
-          <FormInput type="number" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="Optional" min="0" step="5" />
+        <FormField label={amountLabel}>
+          <FormInput
+            type="number"
+            aria-label={amountLabel}
+            value={amount}
+            onChange={(e) => setAmount(e.target.value)}
+            placeholder="Optional"
+            min="0"
+            step="any"
+          />
+          {fromTimer && units.volume === "mL" && (
+            <div className="feeding-amount-options" role="group" aria-label="Common amounts">
+              {QUICK_AMOUNTS_ML.map(value => (
+                <button
+                  key={value}
+                  type="button"
+                  aria-pressed={Number(amount) === value}
+                  disabled={saving}
+                  onClick={() => setAmount(String(value))}
+                >
+                  {value} mL
+                </button>
+              ))}
+            </div>
+          )}
         </FormField>
         {(isEdit || !timerId) && (
           <>
