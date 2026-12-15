@@ -151,6 +151,83 @@ body {
   border-color: #F59E0B40;
 }
 
+.timer-shortcuts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.timer-shortcut {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px 8px;
+  min-height: 48px;
+  width: 100%;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--card-bg);
+  color: var(--text);
+  font: 600 13px var(--font);
+  cursor: pointer;
+}
+
+.timer-shortcut[data-running="true"],
+.timer-shortcut:hover:not(:disabled) {
+  border-color: var(--timer-accent);
+}
+
+.timer-shortcut:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.timer-shortcut-icon {
+  display: flex;
+  color: var(--timer-accent);
+}
+
+.timer-shortcut-elapsed {
+  color: var(--timer-accent);
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.timer-shortcut-tools {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 0 8px;
+}
+
+.timer-shortcut-tools button {
+  min-height: 36px;
+  padding: 4px 8px;
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  font: 500 12px var(--font);
+  cursor: pointer;
+}
+
+.timer-shortcut-tools button:hover {
+  color: var(--text);
+}
+
+.timer-shortcut-tools .timer-edit-input {
+  max-width: 100%;
+}
+
+.timer-shortcut-error {
+  color: #EF4444;
+  font-size: 13px;
+  margin: 0 0 12px;
+}
+
 /* Timer bar */
 .timer-bar {
   display: flex;

@@ -47,7 +47,8 @@ assert.ok(ofType(earlyFeeding, "feeding")[0].start > +date(1, 15), "an early log
 const laterWake = sleep(0, 20, 0, 720, false);
 const adjustedSleep = estimateSchedule({ ...base, recentSleep: [laterWake] });
 assert.equal(ofType(adjustedSleep, "awake")[0].start, +date(1, 8));
-assert.ok(ofType(adjustedSleep, "nap")[0].start > +date(1, 13));
+assert.equal(+date(1, 13, 41) + 15000, ofType(adjustedSleep, "nap")[0].start,
+  "the learned wake interval and the clock routine both influence the next nap after a late wake");
 const missedBedtime = estimateSchedule({ ...base, now: +date(1, 21), recentSleep: [sleep(1, 13, 0, 90, true)] });
 assert.ok(!ofType(missedBedtime, "awake").some(row => row.start === +date(1, 14, 30)),
   "a missing bedtime log does not extend an afternoon wake window overnight");
@@ -88,6 +89,26 @@ assert.equal(train({ ...learning, now: +date(2, 8), monthlyFeedings: [...changin
   "the fit carries forward when another day of verified logs becomes available");
 assert.equal(train({ now, monthlyFeedings: changingFeeds.slice(0, 3) }).feeding.recentWeight, 4,
   "sparse history falls back to the existing model");
+
+const saturday = +date(12, 8);
+const napHistory = (getHour) => Array.from({ length: 28 }, (_, index) => {
+  const day = 11 - index;
+  return sleep(day, getHour(date(day, 0), index), 0, 60, true);
+});
+const weekendNaps = napHistory((day) => [0, 6].includes(day.getDay()) ? 14 : 13);
+const weekendFit = train({ now: saturday, monthlySleep: weekendNaps });
+assert.ok(weekendFit.nap.weekdayWeight > 1, "weekday weighting wins on held-out weekend naps");
+assert.equal(weekendFit.nap.slotsByDay[+date(12, 0)][0].minute, 14 * 60);
+assert.equal(weekendFit.nap.slotsByDay[+date(13, 0)][0].minute, 14 * 60);
+assert.equal(weekendFit.nap.slotsByDay[+date(14, 0)][0].minute, 13 * 60,
+  "future dates use their own weekday");
+const shiftingNaps = { now: saturday, monthlySleep: napHistory((_, index) => index < 5 ? 14 : 13) };
+assert.equal(train({ ...shiftingNaps, birthDate: "2026-10-01" }).nap.slots[0].minute, 14 * 60,
+  "a younger child's forecast follows recent changes sooner");
+assert.equal(train({ ...shiftingNaps, birthDate: "2025-01-01" }).nap.slots[0].minute, 13 * 60);
+const noBirthDate = train(shiftingNaps);
+assert.equal(train({ ...shiftingNaps, birthDate: "2026-11-31" }), noBirthDate,
+  "an invalid birth date uses the age-independent fit");
 
 for (const child of [1, 2]) {
   const result = estimateSchedule(getMockData(child));

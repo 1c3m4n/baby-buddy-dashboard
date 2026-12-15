@@ -45,7 +45,7 @@ import { formatHoursMinutes, elapsedSince, daysSince, entriesToday, sleepByCalen
 const COLLAPSED_COUNT = 2;
 
 export default function OverviewTab({ feedings, recentFeedings = [], weeklyFeedings: weeklyFeedingsRaw, pumpings = [], weeklyPumpings = [], medication = [], sleepEntries, recentSleep = [], weeklySleep, changes, recentChanges = [], tummyTimes, weeklyTummyTimes,
-  monthlyFeedings, monthlySleep, sleepTimer, feedingTimer, onEditEntry, onLogVitamins }) {
+  monthlyFeedings, monthlySleep, sleepTimer, feedingTimer, birthDate, onEditEntry, onLogVitamins }) {
   const units = useUnits();
   const [expanded, setExpanded] = useState({});
   const [dayModal, setDayModal] = useState(null);
@@ -593,6 +593,7 @@ export default function OverviewTab({ feedings, recentFeedings = [], weeklyFeedi
             recentSleep={recentSleep}
             sleepTimer={sleepTimer}
             feedingTimer={feedingTimer}
+            birthDate={birthDate}
           />
         </div>
       </div>

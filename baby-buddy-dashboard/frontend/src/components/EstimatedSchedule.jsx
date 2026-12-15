@@ -55,7 +55,7 @@ function ScheduleDay({ day }) {
   );
 }
 
-export default function EstimatedSchedule({ monthlyFeedings, monthlySleep, recentFeedings, recentSleep, sleepTimer, feedingTimer }) {
+export default function EstimatedSchedule({ monthlyFeedings, monthlySleep, recentFeedings, recentSleep, sleepTimer, feedingTimer, birthDate }) {
   const [now, setNow] = useState(Date.now);
   const [selectedDate, setSelectedDate] = useState(null);
   const [trainSchedule] = useState(createScheduleTrainer);
@@ -65,12 +65,12 @@ export default function EstimatedSchedule({ monthlyFeedings, monthlySleep, recen
   }, []);
   const { rows, hasPattern, referenceTime } = useMemo(() => {
     const referenceTime = Math.max(now, Date.now());
-    const model = trainSchedule({ monthlyFeedings, monthlySleep, now: referenceTime });
+    const model = trainSchedule({ monthlyFeedings, monthlySleep, birthDate, now: referenceTime });
     return {
-      ...estimateSchedule({ monthlyFeedings, monthlySleep, recentFeedings, recentSleep, sleepTimer, feedingTimer, now: referenceTime, model }),
+      ...estimateSchedule({ monthlyFeedings, monthlySleep, recentFeedings, recentSleep, sleepTimer, feedingTimer, birthDate, now: referenceTime, model }),
       referenceTime,
     };
-  }, [monthlyFeedings, monthlySleep, recentFeedings, recentSleep, sleepTimer, feedingTimer, now, trainSchedule]);
+  }, [monthlyFeedings, monthlySleep, recentFeedings, recentSleep, sleepTimer, feedingTimer, birthDate, now, trainSchedule]);
   const days = scheduleDays(rows, referenceTime);
   const selected = days.find(day => day.dayStart === selectedDate)
     ?? days.find(day => day.blocks.length)

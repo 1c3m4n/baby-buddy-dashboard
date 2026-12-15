@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useBabyData } from "./hooks/useBabyData";
 import { useTimers } from "./hooks/useTimers";
 import { UnitContext } from "./utils/units";
@@ -62,6 +62,8 @@ const TIMER_TYPES = [
   { id: "tummy", label: "Tummy Time", icon: <Icons.Sun />, color: colors.tummy },
 ];
 
+const TIMER_SHORTCUTS = TIMER_TYPES.filter(({ id }) => id === "feeding" || id === "sleep");
+
 function toLocalDatetime(date) {
   const pad = (n) => String(n).padStart(2, "0");
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
@@ -86,8 +88,53 @@ export default function App() {
   const [showTimerPicker, setShowTimerPicker] = useState(false);
   const [editingTimerId, setEditingTimerId] = useState(null);
 
+  const startingTimers = useRef(new Set());
+  const [starting, setStarting] = useState([]);
+  const [timerError, setTimerError] = useState("");
+
+  const startTimer = async (type) => {
+    const key = `${data.child?.id}:${type}`;
+    if (!data.child || startingTimers.current.has(key)) return;
+    startingTimers.current.add(key);
+    setStarting([...startingTimers.current]);
+    setTimerError("");
+    try {
+      await timer.startTimer(type);
+    } catch {
+      setTimerError(`Could not start the ${type.replace("tummy", "tummy time")} timer. Try again.`);
+    } finally {
+      startingTimers.current.delete(key);
+      setStarting([...startingTimers.current]);
+    }
+  };
+
+  const openTimerForm = (active) => {
+    setModal({ type: timerNameToType(active.name), timerId: active.id });
+  };
+
+  const timerStartInput = (t) => (
+    <input
+      type="datetime-local"
+      aria-label="Timer start time"
+      className="timer-edit-input"
+      defaultValue={toLocalDatetime(t.start)}
+      autoFocus
+      onBlur={(e) => {
+        if (e.target.value) {
+          timer.editTimer(t.id, `${e.target.value}:00`);
+        }
+        setEditingTimerId(null);
+      }}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") e.target.blur();
+        if (e.key === "Escape") setEditingTimerId(null);
+      }}
+    />
+  );
+
   const closeModal = () => setModal(null);
   const handleFormDone = () => {
+    if (modal?.timerId != null) timer.stopTimer(modal.timerId);
     closeModal();
     data.refetch();
   };
@@ -102,8 +149,9 @@ export default function App() {
   }
 
   const childTimers = timer.activeTimers.filter(t => t.child === data.child?.id);
-  const sleepTimer = childTimers.find(t => t.name.toLowerCase() === "sleep");
-  const feedingTimer = childTimers.find(t => t.name.toLowerCase() === "feeding");
+  const shortcutTimers = Object.fromEntries(TIMER_SHORTCUTS.map(({ id }) => [
+    id, childTimers.find(t => t.name.trim().toLowerCase() === id),
+  ]));
 
   return (
     <UnitContext.Provider value={data.unitSystem}>
@@ -157,8 +205,45 @@ export default function App() {
         </div>
       )}
 
+      <div className="timer-shortcuts fade-in" role="group" aria-label="Timer shortcuts">
+        {TIMER_SHORTCUTS.map(({ id, label, icon, color }) => {
+          const active = shortcutTimers[id];
+          const pending = starting.includes(`${data.child?.id}:${id}`);
+          const action = pending ? "Starting" : active ? "End" : "Start";
+          return (
+            <div key={id} className="timer-shortcut-item" style={{ "--timer-accent": color }}>
+              <button
+                type="button"
+                className="timer-shortcut"
+                data-running={Boolean(active)}
+                disabled={!data.child || pending}
+                aria-label={`${action} ${label.toLowerCase()} timer`}
+                onClick={() => active ? openTimerForm(active) : startTimer(id)}
+              >
+                <span className="timer-shortcut-icon" aria-hidden="true">{icon}</span>
+                <span className="timer-shortcut-label">{action} {label.toLowerCase()}</span>
+                {active && <span className="timer-shortcut-elapsed" role="timer">
+                  {formatElapsed(Math.max(0, timer.elapsedMap[active.id] || 0))}
+                </span>}
+              </button>
+              {active && <div className="timer-shortcut-tools">
+                {editingTimerId === active.id ? timerStartInput(active) : (
+                  <button type="button" aria-label={`Edit ${id} timer start`} onClick={() => setEditingTimerId(active.id)}>
+                    Edit start
+                  </button>
+                )}
+                <button type="button" aria-label={`Discard ${id} timer`} onClick={() => timer.discardTimer(active.id)}>
+                  Discard
+                </button>
+              </div>}
+            </div>
+          );
+        })}
+      </div>
+      {timerError && <p className="timer-shortcut-error" role="alert">{timerError}</p>}
+
       {/* Active Timer Bars */}
-      {timer.activeTimers.map((t) => (
+      {timer.activeTimers.filter(t => shortcutTimers[t.name.trim().toLowerCase()]?.id !== t.id).map((t) => (
         <div key={t.id} className="timer-bar fade-in">
           <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
             <span className="timer-pulse" />
@@ -169,22 +254,7 @@ export default function App() {
           </div>
           <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
             {editingTimerId === t.id ? (
-              <input
-                type="datetime-local"
-                className="timer-edit-input"
-                defaultValue={toLocalDatetime(t.start)}
-                autoFocus
-                onBlur={(e) => {
-                  if (e.target.value) {
-                    timer.editTimer(t.id, `${e.target.value}:00`);
-                  }
-                  setEditingTimerId(null);
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") e.target.blur();
-                  if (e.key === "Escape") setEditingTimerId(null);
-                }}
-              />
+              timerStartInput(t)
             ) : (
               <span
                 className="timer-elapsed"
@@ -197,12 +267,7 @@ export default function App() {
             )}
             <button
               className="timer-save-btn"
-              onClick={async () => {
-                const stopped = await timer.stopTimer(t.id);
-                if (stopped) {
-                  setModal({ type: timerNameToType(stopped.name), timerId: stopped.id });
-                }
-              }}
+              onClick={() => openTimerForm(t)}
             >
               Save
             </button>
@@ -246,8 +311,9 @@ export default function App() {
             weeklySleep={data.weeklySleep}
             monthlyFeedings={data.monthlyFeedings}
             monthlySleep={data.monthlySleep}
-            sleepTimer={sleepTimer?.start}
-            feedingTimer={feedingTimer?.start}
+            sleepTimer={shortcutTimers.sleep?.start}
+            feedingTimer={shortcutTimers.feeding?.start}
+            birthDate={data.child?.birth_date}
             changes={data.changes}
             tummyTimes={data.tummyTimes}
             weeklyTummyTimes={data.weeklyTummyTimes}
@@ -320,8 +386,9 @@ export default function App() {
               <button
                 key={t.id}
                 className="fab-action"
+                disabled={Boolean(shortcutTimers[t.id]) || starting.includes(`${data.child?.id}:${t.id}`)}
                 onClick={() => {
-                  timer.startTimer(t.id);
+                  startTimer(t.id);
                   setShowTimerPicker(false);
                 }}
               >
