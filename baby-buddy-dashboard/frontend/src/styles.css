@@ -583,6 +583,23 @@ body {
   margin: 16px 0 0;
 }
 
+.schedule-previous {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  margin-bottom: 12px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.schedule-previous-label {
+  color: var(--text-muted);
+}
+
 .schedule-dates {
   display: flex;
   flex-wrap: wrap;

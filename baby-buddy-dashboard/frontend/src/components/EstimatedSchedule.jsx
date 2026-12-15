@@ -19,6 +19,24 @@ function estimatedTime(time) {
   return clock.format(Math.round(time / 300000) * 300000);
 }
 
+function PreviousEstimate({ estimate, now }) {
+  const { kind, start, end } = estimate;
+  const { label, color } = ACTIVITIES[kind];
+  const differentDay = new Date(start).toDateString() !== new Date(now).toDateString();
+  const endsNextDay = end > start && new Date(end).toDateString() !== new Date(start).toDateString();
+  return (
+    <div className="schedule-previous">
+      <span className="schedule-previous-label">Last estimate</span>
+      <span style={{ color }}>{label}</span>
+      <span className="schedule-block-time">
+        {differentDay && <>{calendarDate.format(start)} · </>}
+        {estimatedTime(start)}
+        {end > start && <>–{estimatedTime(end)}{endsNextDay && " next day"}</>}
+      </span>
+    </div>
+  );
+}
+
 function ScheduleDay({ day }) {
   if (!day.blocks.length) return <p className="schedule-empty">No upcoming estimates for this day.</p>;
 
@@ -63,7 +81,7 @@ export default function EstimatedSchedule({ monthlyFeedings, monthlySleep, recen
     const interval = setInterval(() => setNow(Date.now()), 30000);
     return () => clearInterval(interval);
   }, []);
-  const { rows, hasPattern, referenceTime } = useMemo(() => {
+  const { rows, previous, hasPattern, referenceTime } = useMemo(() => {
     const referenceTime = Math.max(now, Date.now());
     const model = trainSchedule({ monthlyFeedings, monthlySleep, birthDate, now: referenceTime });
     return {
@@ -81,6 +99,7 @@ export default function EstimatedSchedule({ monthlyFeedings, monthlySleep, recen
       <p className="schedule-caption">
         Next 24 hours · learns from the past 30 days
       </p>
+      {previous && <PreviousEstimate estimate={previous} now={referenceTime} />}
       {rows.length ? (
         <>
           {days.length > 1 && (

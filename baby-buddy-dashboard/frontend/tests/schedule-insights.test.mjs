@@ -23,7 +23,7 @@ const monthlySleep = Array.from({ length: 28 }, (_, index) => [
 const base = { now, monthlyFeedings, monthlySleep };
 const ofType = (result, kind) => result.rows.filter(row => row.kind === kind);
 
-assert.deepEqual(estimateSchedule({ now }), { hasPattern: false, rows: [] });
+assert.deepEqual(estimateSchedule({ now }), { hasPattern: false, previous: null, rows: [] });
 assert.equal(estimateSchedule({ now, monthlyFeedings: Array(4).fill(feeding(0, 12)) }).hasPattern, false,
   "duplicates on one day do not form a daily pattern");
 assert.equal(estimateSchedule({ now, monthlyFeedings: [feeding(-35, 12), feeding(-36, 12), feeding(-37, 12)] }).hasPattern, false);
@@ -37,6 +37,21 @@ assert.equal(ofType(baseline, "sleep")[0].end, +date(2, 7));
 assert.ok(ofType(baseline, "awake").some(row => row.start === +date(1, 14, 30) && row.end === +date(1, 20)));
 assert.ok(baseline.rows.every(row => row.start <= now + 24 * 60 * minute));
 assert.deepEqual(estimateSchedule({ ...base, monthlyFeedings: [...monthlyFeedings].reverse(), monthlySleep: [...monthlySleep].reverse() }), baseline);
+
+assert.deepEqual(baseline.previous, { kind: "feeding", start: +date(1, 8), end: +date(1, 8) });
+const beforeNap = estimateSchedule({ ...base, now: +date(1, 12, 59) });
+const afterNap = estimateSchedule({ ...base, now: +date(1, 13, 1) });
+assert.deepEqual(afterNap.previous, ofType(beforeNap, "nap")[0],
+  "the latest prediction keeps the same times as it moves out of the upcoming schedule");
+assert.ok(ofType(afterNap, "nap").every(row => row.start >= +date(1, 13, 1)));
+const loggedNap = estimateSchedule({
+  ...base, now: +date(1, 14, 45), recentSleep: [sleep(1, 13, 5, 95, true)],
+});
+assert.deepEqual(loggedNap.previous, afterNap.previous,
+  "saving the actual nap preserves its predicted time until the next estimate passes");
+const overnightEstimate = estimateSchedule({ ...base, now: +date(2, 0, 5) });
+assert.deepEqual(overnightEstimate.previous, { kind: "sleep", start: +date(1, 20), end: +date(2, 7) },
+  "the most recent estimate stays available across local midnight");
 
 const adjustedFeeding = estimateSchedule({ ...base, recentFeedings: [feeding(1, 8, 50)] });
 assert.ok(ofType(adjustedFeeding, "feeding")[0].start > +date(1, 12));

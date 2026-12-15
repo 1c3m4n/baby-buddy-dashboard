@@ -238,7 +238,7 @@ function closestSlot(events, actual, kind) {
   }, null);
 }
 
-function upcoming(events, matched, actualTime, now, limit, earliest = now) {
+function forecastTimeline(events, matched, actualTime, earliest, limit) {
   const expectedTime = matched?.kind === "feeding" ? matched.start : matched?.end;
   const offset = matched ? Math.max(-60, Math.min(60, (actualTime - expectedTime) / MINUTE)) : 0;
   const shifted = [];
@@ -251,7 +251,7 @@ function upcoming(events, matched, actualTime, now, limit, earliest = now) {
     // they agree with the clock pattern. A missed session must not extend it.
     if (matched && matched.kind !== "feeding" && shifted.length === 0 && event.wake != null) {
       const wakeBasedStart = actualTime + event.wake * MINUTE;
-      if (Math.abs(wakeBasedStart - event.start) <= SLOT_WIDTH * MINUTE && event.start + adjustment >= now) {
+      if (Math.abs(wakeBasedStart - event.start) <= SLOT_WIDTH * MINUTE) {
         adjustment = (adjustment + wakeBasedStart - event.start) / 2;
       }
     }
@@ -281,9 +281,22 @@ export function estimateSchedule({
   const matchedSleep = closestSlot(sleepSlots, sleepAnchor, sleeping ? undefined : lastSleep?.kind);
   const projectedWake = sleeping && matchedSleep ? sleepStart + matchedSleep.end - matchedSleep.start : null;
   const wakeTime = sleeping ? projectedWake : lastSleep?.end;
-  const limit = now + DAY_MINUTES * MINUTE;
-  const feeds = upcoming(feedSlots, matchedFeed, feedAnchor?.start, now, limit);
-  const sleepTimeline = upcoming(sleepSlots, matchedSleep, wakeTime, now, limit, wakeTime ?? now);
+  const limit = now + DAY;
+  const earliest = now - DAY;
+  const feedTimeline = forecastTimeline(feedSlots, matchedFeed, feedAnchor?.start, earliest, limit);
+  const sleepTimeline = forecastTimeline(sleepSlots, matchedSleep, wakeTime, wakeTime ?? earliest, limit);
+  // A new log or timer supersedes its matching estimate in the upcoming
+  // schedule. Its estimated time can still be the most recent past forecast.
+  const previous = [
+    ...feedTimeline,
+    ...sleepTimeline,
+    ...feedSlots.filter(slot => slot.start <= matchedFeed?.start),
+    ...sleepSlots.filter(slot => slot.start <= matchedSleep?.start),
+  ].reduce((latest, { kind, start, end }) => {
+    if (start < earliest || start >= now || start <= (latest?.start ?? -Infinity)) return latest;
+    return { kind, start, end };
+  }, null);
+  const feeds = feedTimeline.filter(event => event.start >= now);
   const sleeps = sleepTimeline.filter(event => event.start >= now);
   const rows = [...feeds, ...sleeps];
 
@@ -303,6 +316,7 @@ export function estimateSchedule({
   }
   return {
     hasPattern: feedSlots.length > 0 || sleepSlots.length > 0,
+    previous,
     rows: rows.sort((a, b) => a.start - b.start),
   };
 }
